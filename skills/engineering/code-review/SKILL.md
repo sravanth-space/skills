@@ -1,14 +1,15 @@
 ---
 name: code-review
-description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes: Standards (does the code follow this repo's documented coding standards?) and Spec (does the code match what the originating issue/spec asked for?). Runs both reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
+description: "Review the changes since a fixed point (commit, branch, tag, or merge-base) along three axes: Standards (does the code follow this repo's documented coding standards?), Spec (does the code match what the originating issue/spec asked for?) and Proportionality (is the change sized to the problem?). Runs the reviews in parallel sub-agents and reports them side by side. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\"."
 ---
 
-Two-axis review of the diff for the current branch's PR:
+Three-axis review of the diff for the current branch's PR:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
 - **Spec**: does the code faithfully implement the originating issue / spec?
+- **Proportionality**: is the change sized to the problem it solves, or does it go further than the problem needs?
 
-Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+All axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -62,9 +63,9 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 4. Spawn the sub-agents in parallel
 
-Send a single message with three `Agent` tool calls. Use the `general-purpose` subagent for all three.
+Send a single message with four `Agent` tool calls. Use the `general-purpose` subagent for all four.
 
-Issue all three calls together, in the foreground, and aggregate the reports they return.
+Issue all four calls together, in the foreground, and aggregate the reports they return.
 
 **Standards sub-agent prompt** should include:
 
@@ -77,6 +78,11 @@ Issue all three calls together, in the foreground, and aggregate the reports the
 - The diff command and commit list.
 - The path or fetched contents of the spec.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
+
+**Proportionality sub-agent prompt** should include:
+
+- The diff command, commit list, and the PR title/body from step 1.
+- The brief: "Restate the problem the PR solves in 1-2 lines. Then judge whether the change is sized to it. (a) Say whether the overall size is proportionate. (b) List each part of the diff (migration, helper, error handling, tests, etc.) and label it **required** (the problem or another required part forces it; say what forces it), **defensible** (optional but cheap and justified), or **overreach**. (c) For each overreach/defensible-optional item, give its cost (lines, machinery a future reader must learn) against how rare or severe the case it covers is. (d) Flag near-duplicate tests where fewer would prove the same thing. (e) End with a ranked recommendation: keep / trim / drop, per item. Do not repeat standards or spec findings. Under 400 words."
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report. The **Explainer** sub-agent always runs.
 
@@ -91,15 +97,15 @@ Save the Explainer sub-agent's markdown output verbatim to `/Users/sravanth/Docu
 
 ### 6. Aggregate
 
-Present the two review reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Present the three review reports under `## Standards`, `## Spec` and `## Proportionality` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the axes are deliberately separate (see _Why two axes_).
 
-End with a one-line summary: total findings per axis, the worst issue _within each axis_ (if any), and the path to the Mermaid explainer file. Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
+End with a one-line summary: total findings per axis (for Proportionality, the count of overreach items), the worst issue _within each axis_ (if any), and the path to the Mermaid explainer file. Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
 ### 7. Append the review to the file
 
-Append the full review to the same `PRs/<number>.md` file written in step 5, after the explainer, under a top-level `# Review` heading. Include the same `## Standards`, `## Spec`, and summary sections you presented in chat, plus a one-line note of the fixed point and diff command so the file is self-contained. This way the file holds both the explainer and the review.
+Append the full review to the same `PRs/<number>.md` file written in step 5, after the explainer, under a top-level `# Review` heading. Include the same `## Standards`, `## Spec`, `## Proportionality`, and summary sections you presented in chat, plus a one-line note of the fixed point and diff command so the file is self-contained. This way the file holds both the explainer and the review.
 
-## Why two axes
+## Why separate axes
 
 A change can pass one axis and fail the other:
 
@@ -107,3 +113,4 @@ A change can pass one axis and fail the other:
 - Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
 
 Reporting them separately stops one axis from masking the other.
+- Code that is correct and conventional but twice the size the problem needs → **Standards and Spec pass, Proportionality fail.**
